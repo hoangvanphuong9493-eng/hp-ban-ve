@@ -16,7 +16,9 @@ module HPBanVe
   end
 
   def collect_projects(model)
+    t0 = Prof.now
     projects = Collector.projects(model)
+    Prof.add(:collect, Prof.now - t0)
     if projects.empty?
       UI.messagebox('Không tìm thấy tấm nào. Hãy chọn 1 hoặc nhiều group cần lập bản vẽ.')
       return nil
@@ -38,8 +40,29 @@ module HPBanVe
   end
 
   def safe_name(s)
-    n = s.to_s.gsub(%r{[\\/:*?"<>|]}, '_').strip
+    n = s.to_s.gsub(%r{[\\/:*?"<>|]}, '_').gsub(/[[:cntrl:]]/, ' ').strip
+    n = n[0, 80].strip if n.length > 80
+    n = n.sub(/[. ]+\z/, '') # Windows không cho tên file kết thúc bằng dấu chấm / dấu cách
     n.empty? ? 'BanVeLapRap' : n
+  end
+
+  # Tên group dùng để đặt tên bản vẽ; group chưa đặt tên (tên tự sinh "Group 3") -> nil
+  def group_title(pj)
+    n = pj[:name].to_s.strip
+    n.empty? || n =~ /\AGroup \d+\z/ ? nil : n
+  end
+
+  # Tên bản vẽ (tên file PDF gợi ý "<tên> BV <n>.pdf"), theo Cài đặt "Tên file PDF":
+  #  - theo tên nhóm (mặc định): 1 group -> tên group đó; 2-3 group -> ghép tên "TỦ 1 + TỦ 2";
+  #    nhiều hơn (xuất cả dự án) hoặc group chưa đặt tên -> tên file SketchUp
+  #  - theo tên file SketchUp: như bản cũ
+  def drawing_base(model, projects)
+    title = model.title.to_s.strip
+    return safe_name(title) unless Settings.file_name_mode == 'nhom'
+    names = projects.map { |pj| group_title(pj) }.compact.uniq
+    return safe_name(title) if names.empty?
+    return safe_name(names.join(' + ')) if names.size <= 3
+    safe_name(title.empty? ? names.first(3).join(' + ') : title)
   end
 
   # "<tên> BV <n>.pdf": n = số đầu tiên chưa có file trong thư mục.
@@ -76,7 +99,9 @@ module HPBanVe
     Log.write("Bỏ qua #{skipped.size} nhóm không có tấm có ID: #{skipped.join(', ')}") unless skipped.empty?
     skip_note = skipped.empty? ? '' : "  • bỏ qua #{skipped.size} mục không có tấm có ID hoặc đang ẩn (vd: #{skipped.first(3).join(', ')})\n"
     two_note = n_two.zero? ? '' : "  • #{n_two} nhóm tách 2 tờ (tờ hình + tờ bảng kê)\n"
-    msg = "Sẽ xuất #{pages.size} tờ:\n" \
+    base = drawing_base(model, projects)
+    msg = "Tên bản vẽ: #{base}\n" \
+          "Sẽ xuất #{pages.size} tờ:\n" \
           "  • #{n_groups} group, #{n_ov} trang tổng thể\n" \
           "  • #{n_sheets} bản vẽ nhóm (bố cục: #{Settings::PAGE_LABELS[Settings.page_layout]})\n" \
           "#{two_note}" \
@@ -85,7 +110,6 @@ module HPBanVe
     return unless UI.messagebox(msg, MB_YESNO) == IDYES
 
     dir0 = default_dir(model)
-    base = safe_name(model.title)
     path = UI.savepanel('Lưu bản vẽ lắp ráp (PDF)', dir0, next_bv_name(dir0, base))
     return unless path
     path = path.dup.force_encoding('UTF-8')

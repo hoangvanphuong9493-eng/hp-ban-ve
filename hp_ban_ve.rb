@@ -8,7 +8,7 @@ module HPBanVe
   PLUGIN_ID  = 'hp_ban_ve'.freeze
   PLUGIN_NAME = 'HP Bản vẽ'.freeze
   PLUGIN_DIR = File.join(File.dirname(__FILE__), PLUGIN_ID)
-  VERSION    = '3.6.0'.freeze
+  VERSION    = '3.7.0'.freeze
 
   unless file_loaded?(__FILE__)
     ext = SketchupExtension.new(PLUGIN_NAME, File.join(PLUGIN_DIR, 'main'))

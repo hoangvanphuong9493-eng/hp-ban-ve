@@ -30,6 +30,7 @@ module HPBanVe
     def begin_run
       @run = []
       @errors = 0
+      Prof.reset
       header
     end
 
@@ -121,6 +122,75 @@ module HPBanVe
     rescue StandardError => e
       puts "[HP Ban ve] Không mở được cửa sổ nhật ký: #{e.message}"
       show_console
+    end
+  end
+
+  # Đo thời gian từng phần của 1 lần xuất (bắn tia, chụp ảnh, bảng kê, ghi PDF...) và in 1 bảng
+  # tổng hợp vào nhật ký -> biết chính xác phần nào chậm trên máy người dùng.
+  # Chi phí đo rất nhỏ (đồng hồ đơn điệu, cộng dồn vào Hash).
+  module Prof
+    LABELS = [
+      [:collect, 'Thu thập tấm / nhóm'],
+      [:capture, 'Chụp hình (tổng)'],
+      [:isolate, '  ẩn / hiện tấm'],
+      [:raytest, '  bắn tia tìm điểm nhìn thấy'],
+      [:write_image, '  write_image (ảnh PNG)'],
+      [:draw, 'Dựng trang LayOut (tổng)'],
+      [:place_image, '  đặt ảnh'],
+      [:balloons_calc, '  tính vị trí số chỉ dẫn'],
+      [:balloons_draw, '  vẽ số chỉ dẫn'],
+      [:bom, '  bảng kê'],
+      [:dims, '  kích thước hình 3D'],
+      [:strip, '  khung tên'],
+      [:pdf, 'LayOut render + ghi PDF']
+    ].freeze
+
+    module_function
+
+    def reset
+      @t = Hash.new(0.0)
+      @n = Hash.new(0)
+      @x = Hash.new(0.0)
+    end
+
+    def now
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    # Prof.time(:bom) { ... } -> trả về kết quả của khối lệnh
+    def time(key, extra = 0.0)
+      t0 = now
+      yield
+    ensure
+      add(key, now - t0, extra)
+    end
+
+    def add(key, secs, extra = 0.0)
+      reset unless @t
+      @t[key] += secs
+      @n[key] += 1
+      @x[key] += extra
+    end
+
+    def count(key)
+      @n ? @n[key] : 0
+    end
+
+    def report
+      return if @t.nil? || @t.empty?
+      Log.write('--- Thời gian từng phần ---')
+      LABELS.each do |key, label|
+        next unless @n[key] > 0
+        more = case key
+               when :raytest then format('  (%d tia)', @n[key])
+               when :write_image then format('  (%d ảnh, %.0f triệu điểm ảnh)', @n[key], @x[key])
+               when :bom then format('  (%d bảng)', @n[key])
+               else ''
+               end
+        Log.write(format('%-34s %7.1f s%s', label, @t[key], more))
+      end
+    rescue StandardError
+      nil
     end
   end
 end

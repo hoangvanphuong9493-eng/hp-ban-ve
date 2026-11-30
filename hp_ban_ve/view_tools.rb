@@ -116,6 +116,10 @@ module HPBanVe
     # Ẩn mọi thứ ngoài cụm (anh em ở từng cấp của đường dẫn). Trả về danh sách đã ẩn.
     # Hỗ trợ nhiều đường dẫn (mọi tấm của 1 nhóm): chỉ giữ các thực thể nằm trên đường dẫn.
     def isolate(model, asm)
+      Prof.time(:isolate) { isolate_raw(model, asm) }
+    end
+
+    def isolate_raw(model, asm)
       keep = {}
       terminal = {}
       asm.keep_paths.each do |p|
@@ -144,7 +148,7 @@ module HPBanVe
     end
 
     def restore(hidden)
-      hidden.each { |e| e.hidden = false if e.valid? }
+      Prof.time(:isolate) { hidden.each { |e| e.hidden = false if e.valid? } }
     end
 
     # Tắt các tag bị loại trừ (DIM, NOTE, rãnh CNC...) + tắt trục. Trả về trạng thái để khôi phục.
@@ -226,8 +230,16 @@ module HPBanVe
       state
     end
 
-    # Từ SketchUp 2024: gán giá trị không hợp lệ sẽ báo ArgumentError -> gán từng cái, lỗi thì bỏ qua
+    # Từ SketchUp 2024: gán giá trị không hợp lệ sẽ báo ArgumentError -> gán từng cái, lỗi thì bỏ qua.
+    # Giá trị không đổi thì KHÔNG gán lại: mỗi lần gán SketchUp báo cho mọi observer (của các plugin
+    # khác) và làm mới trạng thái vẽ – trước đây X-ray / RenderMode bị gán lại 2-3 lần cho mỗi nhóm.
     def safe_set(opts, key, val)
+      cur = begin
+        opts[key]
+      rescue StandardError
+        :unknown
+      end
+      return if !cur.nil? && cur == val
       opts[key] = val
     rescue StandardError => e
       Log.write("Bỏ qua thiết lập #{key}=#{val.inspect}: #{e.message}")
@@ -235,7 +247,7 @@ module HPBanVe
 
     def set_xray(model, on)
       ro = model.rendering_options
-      ro['ModelTransparency'] = on ? true : false if ro.keys.include?('ModelTransparency')
+      safe_set(ro, 'ModelTransparency', on ? true : false) if ro.keys.include?('ModelTransparency')
     rescue StandardError
       nil
     end
@@ -321,12 +333,22 @@ module HPBanVe
     end
 
     def seg_cross?(p1, p2, p3, p4)
-      o = ->(a, b, c) { (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) }
-      d1 = o.call(p3, p4, p1)
-      d2 = o.call(p3, p4, p2)
-      d3 = o.call(p1, p2, p3)
-      d4 = o.call(p1, p2, p4)
-      d1 * d2 < 0 && d3 * d4 < 0
+      cross4?(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1])
+    end
+
+    # Đoạn (x1,y1)-(x2,y2) cắt đoạn (x3,y3)-(x4,y4)? Cùng công thức seg_cross? nhưng không tạo
+    # lambda / mảng mới mỗi lần gọi (được gọi hàng chục nghìn lần khi gỡ đường dẫn cắt nhau)
+    def cross4?(x1, y1, x2, y2, x3, y3, x4, y4)
+      ax = x4 - x3
+      ay = y4 - y3
+      d1 = ax * (y1 - y3) - ay * (x1 - x3)
+      d2 = ax * (y2 - y3) - ay * (x2 - x3)
+      return false unless d1 * d2 < 0
+      bx = x2 - x1
+      by = y2 - y1
+      d3 = bx * (y3 - y1) - by * (x3 - x1)
+      d4 = bx * (y4 - y1) - by * (x4 - x1)
+      d3 * d4 < 0
     end
 
     # Xếp số chỉ dẫn quanh 4 cạnh khung [x0,y0,x1,y1] (trục y hướng xuống):
@@ -378,8 +400,7 @@ module HPBanVe
           ((i + 1)...n).each do |j|
             li = list[i]
             lj = list[j]
-            next unless seg_cross?([li[:a][:x], li[:a][:y]], [li[:bx], li[:by]],
-                                   [lj[:a][:x], lj[:a][:y]], [lj[:bx], lj[:by]])
+            next unless cross4?(li[:a][:x], li[:a][:y], li[:bx], li[:by], lj[:a][:x], lj[:a][:y], lj[:bx], lj[:by])
             li[:p], lj[:p] = lj[:p], li[:p]
             li[:bx], lj[:bx] = lj[:bx], li[:bx]
             li[:by], lj[:by] = lj[:by], li[:by]
@@ -405,7 +426,7 @@ module HPBanVe
           ((i + 1)...n).each do |j|
             a = placed[i]
             b = placed[j]
-            next unless seg_cross?([a[:x], a[:y]], [a[:bx], a[:by]], [b[:x], b[:y]], [b[:bx], b[:by]])
+            next unless cross4?(a[:x], a[:y], a[:bx], a[:by], b[:x], b[:y], b[:bx], b[:by])
             a[:bx], b[:bx] = b[:bx], a[:bx]
             a[:by], b[:by] = b[:by], a[:by]
             a[:slot], b[:slot] = b[:slot], a[:slot]
@@ -574,8 +595,17 @@ module HPBanVe
         end
       end
       crowd!(sets, size * 0.065)
+      # khoảng cách tới chấm gần nhất (vòng lặp thường: không tạo mảng mới cho mỗi điểm ứng viên)
       dmin = lambda do |p, chosen|
-        chosen.empty? ? d0 * 2 : chosen.map { |q| Math.hypot(p[0] - q[0], p[1] - q[1]) }.min
+        next d0 * 2 if chosen.empty?
+        px = p[0]
+        py = p[1]
+        best = Float::INFINITY
+        chosen.each do |q|
+          d = Math.hypot(px - q[0], py - q[1])
+          best = d if d < best
+        end
+        best
       end
       # cách xa chấm khác: thưởng dần tới d0; phạt nặng khi gần hơn ~d0/3 (2 chấm gần như trùng nhau,
       # vd 2 tấm xếp chồng) – mạnh hơn cả phạt "bị tấm khác chồng hình" để 2 chấm luôn tách ra
@@ -628,7 +658,7 @@ module HPBanVe
       c = 0
       placed.each_with_index do |a, i|
         placed[(i + 1)..-1].each do |b|
-          c += 1 if seg_cross?([a[:x], a[:y]], [a[:bx], a[:by]], [b[:x], b[:y]], [b[:bx], b[:by]])
+          c += 1 if cross4?(a[:x], a[:y], a[:bx], a[:by], b[:x], b[:y], b[:bx], b[:by])
         end
       end
       c

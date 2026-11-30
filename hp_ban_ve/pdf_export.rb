@@ -120,6 +120,10 @@ module HPBanVe
     # keep_root: nếu có, tạm xóa mọi thứ khác ở cấp ngoài + dọn định nghĩa thừa
     # -> bản sao tạm chỉ chứa group này (nhỏ, LayOut nạp và render nhanh). Tất cả bị hủy ở cuối.
     def build_temp_copy(model, projects, views, sl, tmp_skp, keep_roots = nil)
+      Prof.time(:capture) { build_temp_copy_raw(model, projects, views, sl, tmp_skp, keep_roots) }
+    end
+
+    def build_temp_copy_raw(model, projects, views, sl, tmp_skp, keep_roots = nil)
       view = model.active_view
       cam0 = ViewTools.backup_camera(view)
       pages = model.pages
@@ -245,6 +249,10 @@ module HPBanVe
     end
 
     def capture_all(model, projects, views, sl, img_dir)
+      Prof.time(:capture) { capture_all_raw(model, projects, views, sl, img_dir) }
+    end
+
+    def capture_all_raw(model, projects, views, sl, img_dir)
       view = model.active_view
       cam0 = ViewTools.backup_camera(view)
       seq = 0
@@ -409,6 +417,10 @@ module HPBanVe
     end
 
     def write_png(view, file, w, h)
+      Prof.time(:write_image, w * h / 1_000_000.0) { write_png_raw(view, file, w, h) }
+    end
+
+    def write_png_raw(view, file, w, h)
       opts = { filename: file, width: w, height: h, antialias: true, compression: 0.9, transparent: !clip_ok? }
       ok = begin
         view.write_image(opts.merge(scale_factor: Settings.line_scale))
@@ -424,10 +436,23 @@ module HPBanVe
 
     # Đặt ảnh đã chụp vào ô trên giấy, cắt phần thừa theo ô
     def place_image(doc, layer, page, cap)
+      Prof.time(:place_image) { place_image_raw(doc, layer, page, cap) }
+    end
+
+    # Ảnh nằm gọn trong ô (thường gặp: ảnh được chụp sát khung hình, ô chừa lề cho số chỉ dẫn)?
+    def inside_slot?(b, slot, inset)
+      bx, by, bw, bh = b
+      sx, sy, sw, sh = slot
+      bx >= sx + inset && by >= sy + inset && bx + bw <= sx + sw - inset && by + bh <= sy + sh - inset
+    end
+
+    def place_image_raw(doc, layer, page, cap)
       return nil unless cap && cap[:file] && File.exist?(cap[:file])
       bx, by, bw, bh = cap[:bounds]
       img = Layout::Image.new(cap[:file], bounds(bx, by, bw, bh))
-      if clip_ok?
+      # Chỉ cắt khi ảnh thật sự tràn ra ngoài ô: ảnh nằm gọn trong ô thì clip mask không đổi gì trên
+      # giấy nhưng LayOut vẫn phải xử lý thêm 1 hình cắt cho mỗi ảnh lúc render PDF
+      if clip_ok? && !inside_slot?(cap[:bounds], cap[:slot], 0.2)
         sx, sy, sw, sh = cap[:slot]
         begin
           img.clip_mask = Layout::Rectangle.new(bounds(sx + 0.2, sy + 0.2, sw - 0.4, sh - 0.4))
@@ -457,6 +482,16 @@ module HPBanVe
       end
     end
 
+    # Bắn 1 tia (bỏ qua vật đang ẩn); lỗi -> nil. Đếm số tia + thời gian vào bảng đo.
+    def ray(model, r)
+      t0 = Prof.now
+      model.raytest(r, true)
+    rescue StandardError
+      nil
+    ensure
+      Prof.add(:raytest, Prof.now - t0)
+    end
+
     # ---------- Kiểm tra tấm bị che (bắn tia từ phía người nhìn) ----------
     # Trả về [{row => điểm trúng}, [row bị che], [instance đang che]]
     def ray_visibility(model, asm, rows, d)
@@ -473,11 +508,7 @@ module HPBanVe
         found = nil
         r.parts.first(3).each do |p|
           p.face_samples(d).each do |pt|
-            hit = begin
-              model.raytest([pt.offset(rev, back), d], true)
-            rescue StandardError
-              nil
-            end
+            hit = ray(model, [pt.offset(rev, back), d])
             next unless hit
             path = hit[1] || []
             if path.include?(p.instance)
@@ -511,11 +542,7 @@ module HPBanVe
         found = nil
         cands.sort_by { |p| -p.facing_area(d) }.first(12).each do |p|
           p.face_points(d, 0.9).each do |pt|
-            hit = begin
-              model.raytest([pt.offset(rev, back), d], true)
-            rescue StandardError
-              nil
-            end
+            hit = ray(model, [pt.offset(rev, back), d])
             next unless hit && (hit[1] || []).include?(p.instance)
             found = hit[0]
             break
@@ -728,16 +755,22 @@ module HPBanVe
       end
     end
 
-    # Các điểm NHÌN THẤY trên mặt tấm (bắn tia từ phía người nhìn); rỗng = tấm bị che hoàn toàn
+    # Đủ chừng này điểm nhìn thấy trên tấm gần nhất thì không bắn tia tấm giống hệt thứ 2 nữa
+    VIS_ENOUGH = 8
+
+    # Các điểm NHÌN THẤY trên mặt tấm (bắn tia từ phía người nhìn); rỗng = tấm bị che hoàn toàn.
+    # Dòng có nhiều tấm giống nhau: xét tấm GẦN người nhìn nhất trước; tấm thứ 2 chỉ bắn tia khi
+    # tấm đầu bị che nhiều (trước đây luôn bắn 2 x 27 tia cho mọi dòng có >= 2 tấm).
     def visible_candidates(model, row, d, rev, back)
       out = []
-      row.parts.first(2).each do |p|
+      parts = row.parts
+      if parts.size > 1
+        parts = parts.min_by(2) { |p| c = p.world_center; c.x * d.x + c.y * d.y + c.z * d.z }
+      end
+      parts.each_with_index do |p, i|
+        break if i > 0 && out.size >= VIS_ENOUGH
         p.face_grid(d, 0.9).each do |pt|
-          hit = begin
-            model.raytest([pt.offset(rev, back), d], true)
-          rescue StandardError
-            nil
-          end
+          hit = ray(model, [pt.offset(rev, back), d])
           out << hit[0] if hit && (hit[1] || []).include?(p.instance)
         end
       end
@@ -924,6 +957,10 @@ module HPBanVe
     # Vẽ kích thước lên hình 3D đã đặt trên giấy. Điểm giấy lấy từ ảnh đã chụp (cap[:paper])
     # hoặc hỏi viewport LayOut (cách cũ).
     def draw_dims(doc, layer, page, vp, v3, cap, slot = nil)
+      Prof.time(:dims) { draw_dims_raw(doc, layer, page, vp, v3, cap, slot) }
+    end
+
+    def draw_dims_raw(doc, layer, page, vp, v3, cap, slot = nil)
       plan = v3 && v3[:dims]
       return unless plan && !plan[:dims].empty?
       # vùng được phép vẽ (inch): trong ô hình, chừa 1 mm – kích thước không bao giờ tràn sang hình khác
@@ -1234,6 +1271,10 @@ module HPBanVe
     # cells: [[nhãn, giá trị, bề rộng (mm), chữ to?], ...]; nhãn nhỏ phía trên, giá trị đậm phía dưới,
     # giá trị dài tự thu nhỏ cỡ chữ cho vừa ô
     def title_strip(doc, layer, page, cells)
+      Prof.time(:strip) { title_strip_raw(doc, layer, page, cells) }
+    end
+
+    def title_strip_raw(doc, layer, page, cells)
       x0 = 5.0
       w = PAGE_W_MM - 10.0
       y = TS_Y
@@ -1293,6 +1334,10 @@ module HPBanVe
     # entries: [[row, điểm 3D, bị_che?]] -> [placed, r] (tọa độ giấy, inch)
     # cap: ảnh đã chụp (điểm giấy tính sẵn lúc chụp); không có cap thì hỏi viewport LayOut
     def place_balloons(vp, entries, slot, cap = nil, corners = nil)
+      Prof.time(:balloons_calc) { place_balloons_raw(vp, entries, slot, cap, corners) }
+    end
+
+    def place_balloons_raw(vp, entries, slot, cap = nil, corners = nil)
       x, y, w, h = slot.map { |v| mm(v) }
       segs, hulls = cap ? [cap[:segs] || [], cap[:hulls] || []] : paper_segments(vp, corners)
       # vùng chồng hình chỉ gây nhầm khi nhìn xuyên (X-ray); hình thường thì tấm khuất không hiện,
@@ -1321,6 +1366,10 @@ module HPBanVe
     end
 
     def draw_balloons(doc, layer, page, placed, rr)
+      Prof.time(:balloons_draw) { draw_balloons_raw(doc, layer, page, placed, rr) }
+    end
+
+    def draw_balloons_raw(doc, layer, page, placed, rr)
       blue = color(BLUE)
       white = color([255, 255, 255])
       placed.each do |b|
@@ -1402,9 +1451,19 @@ module HPBanVe
       end
     end
 
+    # Bề rộng chữ (đơn vị em) chỉ phụ thuộc chuỗi -> nhớ lại. Trước đây mỗi lần thu nhỏ cỡ chữ
+    # (0,25 pt / lần, tới ~20 lần cho 1 bảng kê) lại tính lại từng ký tự của cả bảng bằng regex.
+    def text_em(str)
+      @em_cache ||= {}
+      @em_cache[str] ||= str.each_char.sum { |c| (@char_cache ||= {})[c] ||= char_em(c) }
+    end
+
+    def reset_text_cache
+      @em_cache = {}
+    end
+
     def text_w(str, fs, bold = false)
-      em = str.to_s.each_char.sum { |c| char_em(c) }
-      em * fs * 0.3528 * (bold ? 1.08 : 1.0)
+      text_em(str.to_s) * fs * 0.3528 * (bold ? 1.08 : 1.0)
     end
 
     # Tính bề rộng cột vừa nội dung; trả về nil nếu không vừa tổng bề rộng
@@ -1437,6 +1496,10 @@ module HPBanVe
     # rh_fix: chiều cao dòng cố định (2 bảng song song cao dòng bằng nhau)
     def bom(doc, layer, page, rows, x0, y0, y1, total_w = RIGHT_W, fit_rows = nil, rh_fix = nil)
       return if rows.empty?
+      Prof.time(:bom) { bom_raw(doc, layer, page, rows, x0, y0, y1, total_w, fit_rows, rh_fix) }
+    end
+
+    def bom_raw(doc, layer, page, rows, x0, y0, y1, total_w, fit_rows, rh_fix)
       up = Settings.bom_bottom_up
       n = rows.size + 2
       rh = rh_fix || [[(y1 - y0) / n, 7.5].min, 3.6].max
@@ -1487,9 +1550,10 @@ module HPBanVe
       sep = up ? ty + rh * (n - 2) : ty + rh * 2
       rect(doc, layer, page, x0, up ? sep : ty, widths.sum, rh * 2, 0.5)
       # nét đậm mỗi 5 dòng
+      last_no = rows.map(&:no).max
       list.each_index do |i|
         no = list[i].no
-        next unless (no % 5).zero? && no != rows.map(&:no).max
+        next unless (no % 5).zero? && no != last_no
         yy = up ? ty + rh * i : ty + rh * (i + 3)
         line_mm(doc, layer, page, x0, yy, x0 + widths.sum, yy, 0.35)
       end
@@ -1663,6 +1727,7 @@ module HPBanVe
     def export(model, projects, pdf_path)
       raise 'Cần SketchUp Pro (LayOut API) để xuất PDF.' unless available?
       t_all = Time.now
+      reset_text_cache
       views = Settings.views
       sl = slots(views.size)
       pages = plan(projects)
@@ -1726,6 +1791,7 @@ module HPBanVe
           end
 
           t1 = Time.now
+          t_draw = Prof.now
           pages.select { |p| idxs.include?(p[:pi]) }.each do |pg|
             drawn += 1
             Sketchup.status_text = "HP Bản vẽ: đang dựng tờ #{drawn}/#{total}..."
@@ -1758,6 +1824,7 @@ module HPBanVe
               text(doc, layer, lpage, "Không dựng được tờ này: #{e.message}", 20.0, 20.0, 10.0)
             end
           end
+          Prof.add(:draw, Prof.now - t_draw)
           log_time("dựng #{drawn} trang", t1)
         end
 
@@ -1779,6 +1846,7 @@ module HPBanVe
           end
         end
         doc.export(pdf_path) unless exported
+        Prof.add(:pdf, Time.now - t2)
         log_time('render + ghi PDF', t2)
       ensure
         Sketchup.status_text = ''
@@ -1801,6 +1869,7 @@ module HPBanVe
         end
         # ẩn/hiện hoặc xóa tạm có thể làm mất lựa chọn -> chọn lại các group đã xuất
         restore_selection(model, pids) if pids.all? { |x| x > 0 } && model.respond_to?(:find_entity_by_persistent_id)
+        Prof.report
         log_time('TỔNG', t_all)
       end
       [total, errors]

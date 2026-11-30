@@ -23,6 +23,7 @@ module HPBanVe
       'view3d'         => 'mau',   # hình 3D tổng thể nhóm: mau = màu thật; trang = tấm trắng; khong = không có
       'view3d_dir'     => 'iso',   # hướng nhìn hình 3D: iso = chéo góc; front = mặt trước (thấy cánh)
       'designer'       => '',      # tên người thiết kế – ô THIẾT KẾ trên khung tên (lưu đến khi sửa)
+      'file_name'      => 'nhom',  # tên file PDF: nhom = theo tên nhóm (group) được chọn; model = tên file SketchUp
       'xray'           => false,   # vẽ trong suốt (nhìn xuyên tấm) – tắt mặc định vì làm hình mờ
       'cat_canh'       => '^\s*(cánh|canh|door)',
       'cat_keo'        => 'ngăn kéo|ngan keo|hộc kéo|hoc keo|đáy hộc|mặt hộc|mặt kéo|thành hộc|thành trái|thành phải|tấm trước|tấm sau|drawer',
@@ -183,6 +184,15 @@ module HPBanVe
       get('designer').to_s.strip
     end
 
+    FILE_NAME_LABELS = {
+      'nhom' => 'Theo tên nhóm (group) được chọn',
+      'model' => 'Theo tên file SketchUp'
+    }.freeze
+
+    def file_name_mode
+      get('file_name').to_s == 'model' ? 'model' : 'nhom'
+    end
+
     STYLE_LABELS = { 'mau' => 'Nền trắng – tấm giữ màu', 'trang' => 'Tấm trắng – nét đen đậm' }.freeze
 
     # tấm trắng, nét vector đậm
@@ -239,6 +249,7 @@ module HPBanVe
     def fields
       [
         ['designer', 'Người thiết kế (ô THIẾT KẾ trên khung tên)', :text],
+        ['file_name', 'Tên file PDF', FILE_NAME_LABELS],
         ['page_layout', 'Bố cục tờ nhóm', PAGE_LABELS],
         ['view3d', 'Hình 3D tổng thể nhóm', VIEW3D_LABELS],
         ['view3d_dir', 'Hình 3D: hướng nhìn', VIEW3D_DIR_LABELS],

@@ -285,6 +285,14 @@ module HPBanVe
       instance?(e) && visible_entity?(e) && !excluded?(e, re)
     end
 
+    # Các group/component con dùng được của 1 định nghĩa – nhớ theo định nghĩa trong 1 lần chạy.
+    # Trước đây mỗi lần hỏi (walk, leaf_node?, panel_count, leaf_stats) đều duyệt lại toàn bộ
+    # mặt + cạnh của định nghĩa; 1 tấm có thể bị hỏi nhiều lần, component dùng lại nhiều lần càng nhiều.
+    def kids_of(defn, re)
+      @kids_memo ||= {}
+      @kids_memo[defn] ||= defn.entities.select { |e| usable_child?(e, re) }
+    end
+
     def display_name(inst)
       n = inst.name.to_s.strip
       if n.empty?
@@ -405,6 +413,7 @@ module HPBanVe
     # ---------- Dự án: mỗi group được chọn -> các nhóm (bản vẽ) ----------
     # Trả về [{ name:, overview: Assembly (cả group), assemblies: [Assembly của từng nhóm] }]
     def reset_cache
+      @kids_memo = {}
       @face_cache = {}
       @face_count = {}
       @tag_vis = {}
@@ -556,7 +565,7 @@ module HPBanVe
         if leaf_node?(inst, re)
           1
         else
-          inst.definition.entities.select { |e| usable_child?(e, re) }.sum { |k| panel_count(k, re) }
+          kids_of(inst.definition, re).sum { |k| panel_count(k, re) }
         end
     end
 
@@ -567,8 +576,8 @@ module HPBanVe
       (@cand_memo ||= {}).fetch(inst.definition) do
         named = 0
         unnamed = 0
-        inst.definition.entities.each do |c|
-          next unless usable_child?(c, re) && !leaf_node?(c, re)
+        kids_of(inst.definition, re).each do |c|
+          next if leaf_node?(c, re)
           n = panel_count(c, re)
           display_name(c) ? named += n : unnamed += n
         end
@@ -658,7 +667,7 @@ module HPBanVe
     end
 
     def leaf_node?(inst, re)
-      has_kids = inst.definition.entities.any? { |e| usable_child?(e, re) }
+      has_kids = !kids_of(inst.definition, re).empty?
       !has_kids || panel_like?(inst) ? true : false
     end
 
@@ -672,7 +681,7 @@ module HPBanVe
     # [số tấm lá trực tiếp, số nhóm con trực tiếp]
     def leaf_stats(inst, re, memo)
       memo[inst.definition] ||= begin
-        kids = inst.definition.entities.select { |e| usable_child?(e, re) }
+        kids = kids_of(inst.definition, re)
         leaves = kids.count { |k| leaf_node?(k, re) }
         [leaves, kids.size - leaves]
       end
@@ -774,7 +783,7 @@ module HPBanVe
     end
 
     def walk(inst, tr, inherited, path, out, re, depth)
-      kids = inst.definition.entities.select { |e| usable_child?(e, re) }
+      kids = kids_of(inst.definition, re)
       if kids.empty? || depth > 25 || panel_like?(inst)
         # tấm rỗng (component không có hình, kích thước 0) -> bỏ qua: không phải tấm thật, lại làm
         # sai kích thước tổng và khung hình nếu nằm xa tủ
