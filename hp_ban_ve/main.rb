@@ -53,9 +53,9 @@ module HPBanVe
   end
 
   # Tên bản vẽ (tên file PDF gợi ý "<tên> BV <n>.pdf"), theo Cài đặt "Tên file PDF":
-  #  - theo tên nhóm (mặc định): 1 group -> tên group đó; 2-3 group -> ghép tên "TỦ 1 + TỦ 2";
+  #  - theo tên file SketchUp (mặc định, như bản cũ)
+  #  - theo tên group: 1 group -> tên group đó; 2-3 group -> ghép tên "TỦ 1 + TỦ 2";
   #    nhiều hơn (xuất cả dự án) hoặc group chưa đặt tên -> tên file SketchUp
-  #  - theo tên file SketchUp: như bản cũ
   def drawing_base(model, projects)
     title = model.title.to_s.strip
     return safe_name(title) unless Settings.file_name_mode == 'nhom'
@@ -96,14 +96,19 @@ module HPBanVe
     n_two = pages.count { |p| p[:type] == :bom }
     skipped = Collector.skipped
     Log.write("Chọn #{n_groups} group, #{n_sheets} nhóm, #{pages.size} tờ")
+    Log.write("Bản vẽ nhóm: #{projects.flat_map { |p| p[:assemblies].map(&:name) }.join(', ')}")
     Log.write("Bỏ qua #{skipped.size} nhóm không có tấm có ID: #{skipped.join(', ')}") unless skipped.empty?
     skip_note = skipped.empty? ? '' : "  • bỏ qua #{skipped.size} mục không có tấm có ID hoặc đang ẩn (vd: #{skipped.first(3).join(', ')})\n"
     two_note = n_two.zero? ? '' : "  • #{n_two} nhóm tách 2 tờ (tờ hình + tờ bảng kê)\n"
+    names = projects.flat_map { |p| p[:assemblies].map(&:name) }
+    more = names.size > 12 ? ", … (+#{names.size - 12})" : ''
+    names_note = "  • nhóm: #{names.first(12).join(', ')}#{more}\n"
     base = drawing_base(model, projects)
-    msg = "Tên bản vẽ: #{base}\n" \
+    msg = "Tên file PDF: #{base}\n" \
           "Sẽ xuất #{pages.size} tờ:\n" \
           "  • #{n_groups} group, #{n_ov} trang tổng thể\n" \
           "  • #{n_sheets} bản vẽ nhóm (bố cục: #{Settings::PAGE_LABELS[Settings.page_layout]})\n" \
+          "#{names_note}" \
           "#{two_note}" \
           "#{skip_note}\n" \
           "File đang mở sẽ KHÔNG bị thay đổi.\nTiếp tục và chọn nơi lưu PDF?"

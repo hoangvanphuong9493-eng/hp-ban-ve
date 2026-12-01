@@ -180,9 +180,11 @@ check('đếm tia vào bảng đo', HPBanVe::Prof.count(:raytest) == 27 + 54 + 2
 check('inside_slot? trong', New::PdfExport.inside_slot?([12, 12, 50, 50], [10, 10, 60, 60], 0.2))
 check('inside_slot? tràn', !New::PdfExport.inside_slot?([9, 12, 50, 50], [10, 10, 60, 60], 0.2))
 
-# 7) tên bản vẽ theo tên nhóm
+# 7) tên file PDF: mặc định theo tên file SketchUp (như bản cũ); tùy chọn theo tên group
 FakeModelT = Struct.new(:title)
 pj = ->(n) { { name: n } }
+check('mặc định theo tên file', New.drawing_base(FakeModelT.new('Nha A'), [pj.call('TỦ BẾP')]) == 'Nha A')
+HPBanVe::Settings.set('file_name', 'nhom')
 check('1 group', New.drawing_base(FakeModelT.new('Nha A'), [pj.call('TỦ BẾP')]) == 'TỦ BẾP')
 check('2 group', New.drawing_base(FakeModelT.new('Nha A'), [pj.call('TỦ 1'), pj.call('TỦ 2')]) == 'TỦ 1 + TỦ 2')
 check('trùng tên', New.drawing_base(FakeModelT.new('Nha A'), [pj.call('TỦ 1'), pj.call('TỦ 1')]) == 'TỦ 1')
@@ -194,7 +196,6 @@ check('chưa lưu + chưa tên', New.drawing_base(FakeModelT.new(''), [pj.call('
 check('dấu chấm cuối', New.drawing_base(FakeModelT.new('x'), [pj.call('TỦ.')]) == 'TỦ')
 HPBanVe::Settings.set('file_name', 'model')
 check('cài đặt theo tên file', New.drawing_base(FakeModelT.new('Nha A'), [pj.call('TỦ BẾP')]) == 'Nha A')
-HPBanVe::Settings.set('file_name', 'nhom')
 
 # 8) collector: nhớ danh sách con theo định nghĩa, kết quả như cũ
 leaf_def = FakeDef.new(Array.new(6) { Sketchup::Face.new })

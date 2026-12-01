@@ -203,7 +203,7 @@ module HPBanVe
   # Một cụm = một bản vẽ
   class Assembly
     attr_accessor :index, :instance, :path, :transformation, :name, :parts, :rows, :images, :vis, :front, :layout,
-                  :raw_front
+                  :raw_front, :link # link = nhóm lấy theo tên gắn trên tấm (vd HP_LINK3 > group_name)
     attr_writer :keep_paths
 
     # Các đường dẫn cần giữ hiển thị khi chụp hình (các tấm thuộc nhóm)
@@ -414,6 +414,7 @@ module HPBanVe
     # Trả về [{ name:, overview: Assembly (cả group), assemblies: [Assembly của từng nhóm] }]
     def reset_cache
       @kids_memo = {}
+      @link_memo = {}
       @face_cache = {}
       @face_count = {}
       @tag_vis = {}
@@ -434,7 +435,8 @@ module HPBanVe
     def projects(model)
       reset_cache # quét lại mỗi lần chạy lệnh (dữ liệu luôn mới)
       re = Settings.exclude_regex
-      sel = model.selection.select { |e| instance?(e) }
+      # bỏ các thực thể trên tag bị loại trừ (nhãn HP_NHAN, kích thước...) khi chọn tất cả (Ctrl+A)
+      sel = model.selection.select { |e| instance?(e) && !excluded?(e, re) }
       base = sel.empty? ? model.active_entities.select { |e| usable_child?(e, re) } : sel
       # group được chọn nhưng đang ẩn / nằm trên tag tắt (chọn qua Outliner): SketchUp không vẽ -> tờ trắng.
       # Bỏ qua và báo lại (Ctrl+A vốn chỉ chọn đồ đang hiện nên thường không gặp)
@@ -454,6 +456,7 @@ module HPBanVe
         pj = project_for(root, prefix, re, out.size + 1, 1)
         out << pj if pj
       end
+      out = merge_links(out, prefix)
       out = merge_singles(out, prefix)
       # đánh lại số thứ tự group (TT-..) và số bản vẽ nhóm (LR-..) sau khi gộp
       idx = 0
@@ -464,12 +467,79 @@ module HPBanVe
       out
     end
 
+    # Nhóm gắn trên tấm nằm rải ở nhiều group được chọn (vd 15 tấm "PT DIỀM", mỗi tấm là 1 group riêng ở
+    # ngoài cùng; hay "PN LAM": 6 tấm trong vách + 10 tấm rời): gộp lại thành 1 bản vẽ duy nhất, đặt ngay
+    # sau group đầu tiên có nhóm đó. Group gốc chỉ còn các nhóm khác (hết nhóm thì bỏ).
+    def merge_links(list, prefix)
+      where = {}
+      list.each do |pj|
+        pj[:assemblies].each { |a| (where[a.name] ||= []) << pj if a.link }
+      end
+      multi = where.select { |_, pjs| pjs.uniq.size > 1 }
+      return sort_projects(list) if multi.empty?
+      out = []
+      emitted = {}
+      list.each do |pj|
+        moved = pj[:assemblies].select { |a| a.link && multi.key?(a.name) }
+        rest = pj[:assemblies] - moved
+        unless rest.empty?
+          unless moved.empty?
+            pj[:assemblies] = rest
+            pj[:overview].parts = rest.flat_map(&:parts)
+            compute_front(pj[:overview])
+          end
+          out << pj
+        end
+        moved.each do |a|
+          next if emitted[a.name]
+          emitted[a.name] = true
+          asms = multi[a.name].uniq.flat_map { |q| q[:assemblies_all].select { |b| b.link && b.name == a.name } }
+          out << link_project(a.name, asms, prefix)
+        end
+      end
+      sort_projects(out)
+    end
+
+    # Thứ tự tờ: theo tên (như cách sắp group được chọn); bản vẽ theo tên nhóm trên tấm xếp theo tên
+    # nhóm đó. Trùng tên thì giữ thứ tự cũ (vị trí trái -> phải). Không có nhóm trên tấm: thứ tự không đổi.
+    def sort_projects(list)
+      list.each_with_index.sort_by { |pj, i| [natural_key(pj[:sort] || pj[:name]), i] }.map(&:first)
+    end
+
+    def link_project(name, asms, prefix)
+      parts = asms.flat_map(&:parts)
+      first = asms.first
+      a = Assembly.new
+      a.index = 1
+      a.instance = first.instance
+      a.path = first.path
+      a.transformation = first.transformation
+      a.name = name
+      a.link = true
+      a.parts = parts
+      a.keep_paths = parts.map(&:path)
+      Bom.number(a)
+      roots = parts.map { |p| p.path[prefix.size] }.uniq
+      ov = Assembly.new
+      ov.index = 1
+      ov.instance = roots.first
+      ov.path = prefix + [roots.first]
+      ov.transformation = roots.first.transformation
+      ov.name = name
+      ov.parts = parts
+      ov.rows = []
+      compute_front(a)
+      compute_front(ov)
+      { name: name, overview: ov, assemblies: [a], assemblies_all: [a], roots: roots,
+        tops: parts.map { |p| p.path.first }.uniq, sort: name }
+    end
+
     MERGE_GAP = 1500.0 / 25.4 # tấm rời cùng tên cách nhau xa hơn (phòng khác) thì không gộp
 
     # Tấm rời cùng tên đặt riêng lẻ ở cấp ngoài (vd 37 tấm "BM LAM" xếp dọc tường): mỗi tấm vốn thành
     # 1 group -> 1 tờ. Gộp các group CHỈ CÓ 1 TẤM cùng tên (bỏ ID [..]) VÀ NẰM GẦN NHAU thành 1 nhóm / 1 tờ.
     def merge_singles(list, prefix)
-      single = ->(pj) { pj[:assemblies].size == 1 && pj[:assemblies][0].parts.size == 1 }
+      single = ->(pj) { pj[:assemblies].size == 1 && pj[:assemblies][0].parts.size == 1 && !pj[:assemblies][0].link }
       key = lambda do |pj|
         b = split_bracket(pj[:name])
         (b && !b[1].to_s.strip.empty? ? b[1] : pj[:name]).to_s.strip.downcase
@@ -613,12 +683,13 @@ module HPBanVe
       ov.instance = root
       ov.path = rpath
       ov.transformation = root.transformation
-      ov.name = display_name(root) || "Group #{ov_index}"
+      ov.name = asms.size == 1 && asms[0].link ? asms[0].name : (display_name(root) || "Group #{ov_index}")
       ov.parts = asms.flat_map(&:parts)
       ov.rows = []
       asms.each { |a| compute_front(a) }
       compute_front(ov)
-      { name: ov.name, overview: ov, assemblies: asms }
+      sort = asms.size == 1 && asms[0].link ? ov.name : (display_name(root) || 'zzz') # như cách sắp group
+      { name: ov.name, overview: ov, assemblies: asms, assemblies_all: asms.dup, sort: sort }
     end
 
     def assemblies(model)
@@ -713,6 +784,15 @@ module HPBanVe
         root_is_group = leaves > 0 && leaves >= groups
 
         parts.each do |p|
+          # tên nhóm gắn trên tấm (HP LINK 3: "Nhóm: TỦ 1") được ưu tiên hơn cấu trúc group
+          lname = link_name(p.path, prefix.size)
+          if lname
+            p.group_name = lname
+            b = (buckets[lname] ||= { anchor: nil, parts: [] })
+            b[:link] = true
+            b[:parts] << p
+            next
+          end
           k = nil
           unless root_is_group
             range = (prefix.size + 1...p.path.size - 1)
@@ -744,8 +824,15 @@ module HPBanVe
             anchor = [root, rpath, root.transformation]
           end
           p.group_name = name
-          (buckets[name] ||= { anchor: anchor, parts: [] })[:parts] << p
+          b = (buckets[name] ||= { anchor: anchor, parts: [] })
+          b[:anchor] ||= anchor
+          b[:parts] << p
         end
+      end
+      # nhóm theo tên trên tấm: gốc bản vẽ = group chung gần nhất chứa mọi tấm của nhóm
+      buckets.each_value do |b|
+        next unless b[:link]
+        b[:anchor] = common_anchor(b[:parts], prefix.size)
       end
 
       list = []
@@ -755,12 +842,61 @@ module HPBanVe
         a.index = list.size + 1
         a.instance, a.path, a.transformation = b[:anchor]
         a.name = name
+        a.link = b[:link] ? true : false
         a.parts = b[:parts]
         a.keep_paths = b[:parts].map(&:path)
         Bom.number(a)
         list << a
       end
       list
+    end
+
+    # Tên nhóm gắn trên tấm: xét chính tấm rồi các group cha từ gần tới xa, không ra ngoài group được
+    # chọn (chỉ số base); trên instance trước, định nghĩa sau. nil = không có.
+    def link_name(path, base)
+      srcs = Settings.group_attrs
+      return nil if srcs.empty? || Settings.split_mode != 'nhom'
+      (path.size - 1).downto(base) do |i|
+        e = path[i]
+        next unless e
+        n = link_attr(e, srcs)
+        return n if n
+      end
+      nil
+    end
+
+    def link_attr(inst, srcs)
+      @link_memo ||= {}
+      return @link_memo[inst] if @link_memo.key?(inst)
+      @link_memo[inst] = begin
+        v = nil
+        srcs.each do |d, k|
+          v = inst.get_attribute(d, k)
+          v = inst.definition.get_attribute(d, k) if v.to_s.strip.empty? && inst.respond_to?(:definition)
+          break unless v.to_s.strip.empty?
+        end
+        s = v.to_s.strip
+        s.empty? ? nil : s
+      rescue StandardError
+        nil
+      end
+    end
+
+    # [instance, đường dẫn, transformation] của group chung gần nhất chứa mọi tấm (nhóm 1 tấm: group cha)
+    def common_anchor(parts, base)
+      paths = parts.map(&:path)
+      cp = paths.first
+      paths.drop(1).each do |pa|
+        n = 0
+        n += 1 while n < cp.size && n < pa.size && cp[n] == pa[n]
+        cp = cp[0, n]
+      end
+      cp = paths.first[0..base] if cp.size <= base
+      k = cp.size - 1
+      k -= 1 if k > base && paths.any? { |pa| pa.size == cp.size }
+      path = cp[0..k]
+      tr = path[base..k].inject(Geom::Transformation.new) { |t, e| t * e.transformation }
+      [path[k], path, tr]
     end
 
     def build_assembly(inst, path, tr, index, re)

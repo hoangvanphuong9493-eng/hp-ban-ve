@@ -29,6 +29,8 @@ module HPBanVe
       dims = Collector.dims_of(inst, inst.transformation)
       info = [
         ['Loại', inst.is_a?(Sketchup::Group) ? 'Group' : 'Component'],
+        ['Nhóm gắn trên tấm (dùng để chia bản vẽ)',
+         Collector.link_name((model.active_path || []) + [inst], 0) || '(không có – chia theo tên group)'],
         ['Nhóm (group cha gần nhất)', Collector.group_name_of((model.active_path || []) + [inst])],
         ['Tên instance (name)', inst.name],
         ['Tên định nghĩa (definition)', inst.definition.name],

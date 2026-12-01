@@ -11,7 +11,10 @@ module HPBanVe
       #   *:key           = khóa "key" trong bất kỳ dictionary nào
       'id_sources'     => 'name, *:id, *:ma, *:code, *:label, definition',
       'views'          => 'iso',
-      'split_mode'     => 'nhom', # nhom = theo tên nhóm con; chon = mỗi group được chọn
+      'split_mode'     => 'nhom', # nhom = theo tên nhóm (gắn trên tấm, không có thì tên group con); chon = mỗi group được chọn
+      # Tên nhóm gắn trên tấm (vd plugin HP LINK 3 ghi "Nhóm: TỦ 1" vào tấm): danh sách dict:key,
+      # xét trên tấm rồi các group cha. Trống = chỉ chia theo tên group.
+      'group_attr'     => 'HP_LINK3:group_name',
       'number_mode'    => 'khung', # khung = lần lượt theo từng hình; id = theo ID; vitri = quanh hình
       'draw_style'     => 'mau',   # mau = nền trắng, tấm giữ màu; trang = tấm trắng, nét đen đậm
       'id_only'        => true,    # bảng kê chỉ lấy tấm có ID ([146] Cánh hoặc ID thuộc tính)
@@ -23,7 +26,7 @@ module HPBanVe
       'view3d'         => 'mau',   # hình 3D tổng thể nhóm: mau = màu thật; trang = tấm trắng; khong = không có
       'view3d_dir'     => 'iso',   # hướng nhìn hình 3D: iso = chéo góc; front = mặt trước (thấy cánh)
       'designer'       => '',      # tên người thiết kế – ô THIẾT KẾ trên khung tên (lưu đến khi sửa)
-      'file_name'      => 'nhom',  # tên file PDF: nhom = theo tên nhóm (group) được chọn; model = tên file SketchUp
+      'file_name'      => 'model', # tên file PDF: model = tên file SketchUp; nhom = theo tên group được chọn
       'xray'           => false,   # vẽ trong suốt (nhìn xuyên tấm) – tắt mặc định vì làm hình mờ
       'cat_canh'       => '^\s*(cánh|canh|door)',
       'cat_keo'        => 'ngăn kéo|ngan keo|hộc kéo|hoc keo|đáy hộc|mặt hộc|mặt kéo|thành hộc|thành trái|thành phải|tấm trước|tấm sau|drawer',
@@ -111,10 +114,21 @@ module HPBanVe
       get('assembly_level').to_i.clamp(0, 5)
     end
 
-    SPLIT_LABELS = { 'nhom' => 'Theo tên nhóm', 'chon' => 'Theo group được chọn' }.freeze
+    SPLIT_LABELS = {
+      'nhom' => 'Theo tên nhóm (gắn trên tấm, không có thì theo tên group)',
+      'chon' => 'Theo group được chọn'
+    }.freeze
 
     def split_mode
       get('split_mode').to_s == 'chon' ? 'chon' : 'nhom'
+    end
+
+    # [[dict, key], ...] nơi đọc tên nhóm gắn trên tấm
+    def group_attrs
+      derived(:group_attrs) do
+        get('group_attr').to_s.split(',').map { |x| x.split(':', 2).map(&:strip) }
+                         .select { |d, k| d && k && !d.empty? && !k.empty? }
+      end
     end
 
     NUMBER_LABELS = {
@@ -190,7 +204,7 @@ module HPBanVe
     }.freeze
 
     def file_name_mode
-      get('file_name').to_s == 'model' ? 'model' : 'nhom'
+      get('file_name').to_s == 'nhom' ? 'nhom' : 'model'
     end
 
     STYLE_LABELS = { 'mau' => 'Nền trắng – tấm giữ màu', 'trang' => 'Tấm trắng – nét đen đậm' }.freeze
@@ -263,6 +277,7 @@ module HPBanVe
         ['speed', 'Kiểu render (chỉ khi dùng viewport LayOut)', SPEED_LABELS],
         ['fast_copy', 'Bản sao tạm theo group (chỉ khi dùng viewport LayOut)', :yn],
         ['split_mode', 'Chia bản vẽ', SPLIT_LABELS],
+        ['group_attr', 'Tên nhóm gắn trên tấm (dict:key, trống = không dùng)', :text],
         ['overview_view', 'Trang tổng thể: kiểu hình', OVERVIEW_LABELS],
         ['label_style', 'Trang tổng thể: ghi chú nhóm', LABEL_LABELS],
         ['number_mode', 'Đánh số chỉ dẫn', NUMBER_LABELS],

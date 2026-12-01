@@ -6,20 +6,33 @@ hình tách Khung / Cánh / Ngăn kéo / Bên trong kèm số chỉ dẫn, hình
 
 ## Cài đặt
 
-1. Tải `dist/hp_ban_ve_v3.7.0.rbz`.
+1. Tải `dist/hp_ban_ve_v3.8.0.rbz`.
 2. Trong SketchUp mở **Extensions › Extension Manager › Install Extension**, rồi chọn file `.rbz`.
 
-## Có gì mới trong 3.7.0
+## Có gì mới trong 3.8.0
 
-### Tên bản vẽ theo tên nhóm
-- Tên file PDF gợi ý lấy theo **tên group được chọn**, ví dụ `TỦ BẾP BV 1.pdf` (bản cũ lấy tên file SketchUp).
-  - Chọn 2–3 group thì ghép tên: `TỦ 1 + TỦ 2 BV 1.pdf`.
-  - Chọn nhiều hơn 3 group (xuất cả dự án), hoặc group chưa đặt tên, thì dùng tên file SketchUp.
-  - Mỗi tên có bộ đếm BV riêng (`TỦ BẾP BV 1`, `TỦ BẾP BV 2`...).
-- Hộp xác nhận trước khi xuất hiện dòng **Tên bản vẽ**.
-- Muốn đặt tên như bản cũ: **Cài đặt › Tên file PDF › Theo tên file SketchUp**.
+### Chia bản vẽ theo tên nhóm gắn trên tấm
+Plugin HP LINK 3 lưu tên nhóm vào từng tấm, ở thuộc tính `HP_LINK3 › group_name`. Đó cũng là chữ
+"Nhóm: TỦ 1" hiện trên nhãn. Từ bản này, **mỗi tên nhóm như vậy là 1 bản vẽ**, không còn phụ thuộc
+cấu trúc group trong SketchUp.
 
-### Xuất PDF nhanh hơn
+- Tấm lấy tên nhóm của chính nó. Nếu tấm không có, plugin lấy tên nhóm gắn trên group cha gần nhất.
+  Tấm không có tên nhóm nào thì chia theo tên group như cũ.
+- Các tấm cùng nhóm nằm rải ở nhiều group vẫn gộp vào **1 bản vẽ**. Ví dụ: 15 tấm "PT DIỀM", mỗi tấm là
+  một group riêng, ra 1 tờ "PT DIỀM" thay vì 15 tờ.
+- Các nhóm nằm lẫn trong một group lớn được tách đúng nhóm. Ví dụ: TỦ 1 và TỦ 3 trong cùng khung tủ.
+- Cột **Nhóm** trong bảng kê và ô **TÊN NHÓM** trên khung tên lấy theo tên nhóm này.
+- Hộp xác nhận trước khi xuất liệt kê tên các nhóm sẽ ra bản vẽ.
+- **Kiểm tra thuộc tính tấm (ID)** hiện thêm dòng "Nhóm gắn trên tấm".
+- Khi chọn tất cả (Ctrl+A), nhãn trên tag bị loại trừ (HP_NHAN...) không còn bị tính là group.
+- Cài đặt **Tên nhóm gắn trên tấm** mặc định là `HP_LINK3:group_name`. Có thể ghi nhiều nguồn cách nhau
+  bằng dấu phẩy; để trống thì chia theo tên group như bản cũ.
+
+### Tên file PDF
+Mặc định vẫn theo tên file SketchUp như cũ. Đổi ở **Cài đặt › Tên file PDF › Theo tên group được chọn**
+thì tên file thành, ví dụ, `TỦ BẾP BV 1.pdf`.
+
+## 3.7.0 – xuất PDF nhanh hơn
 - **Bắn tia ít hơn.** Với dòng bảng kê có nhiều tấm giống nhau, plugin xét tấm gần người nhìn nhất trước.
   Tấm thứ 2 chỉ được bắn tia khi tấm đầu bị che nhiều. Bản cũ luôn bắn 54 tia, bản mới thường chỉ 27.
 - **Không gán lại cài đặt hiển thị khi giá trị không đổi** (X-ray, RenderMode...). Bản cũ gán lại 2–3 lần
@@ -54,7 +67,8 @@ sẽ giảm khoảng 55% số điểm ảnh phải chụp, đổi lại nét ké
 ## Phát triển
 
 ```bash
-ruby -I test/stub test/run_tests.rb hp_ban_ve   # test ngoài SketchUp, so sánh với bản 3.6.0
+ruby -I test/stub test/run_tests.rb hp_ban_ve            # test ngoài SketchUp, so sánh với bản 3.6.0
+ruby -I test/stub test/collector_link_test.rb hp_ban_ve  # chia bản vẽ theo tên nhóm gắn trên tấm
 ./build_rbz.sh                                  # tạo dist/hp_ban_ve_v<phiên bản>.rbz
 ```
 
