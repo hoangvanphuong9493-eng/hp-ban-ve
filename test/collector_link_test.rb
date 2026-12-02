@@ -252,5 +252,33 @@ strip.call(plain)
   check("không có nhóm trên tấm = bản 3.6.0 (#{i})", a == b, [a, b].inspect)
 end
 
+# 6) trang tổng thể bếp chữ L: phải nhìn từ PHÍA TRƯỚC dãy tủ chính (trước đây bị nhìn từ phía sau)
+#    dãy 1: 3 tủ dọc trục x, lưng sát tường y = 24, cánh ở y = 0 quay ra -y (về phía người nhìn)
+#    dãy 2: 2 tủ dọc trục y (từ y = 0 kéo về phía người nhìn), lưng sát tường x = 0, cánh quay ra +x
+def tu(name, x, y, along_x)
+  if along_x
+    kids = [panel('[1] Hồi trái', x, y, 0, w: 0.7, h: 24, d: 30), panel('[2] Hồi phải', x + 23.3, y, 0, w: 0.7, h: 24, d: 30),
+            panel('[3] Đáy', x, y, 0, w: 24, h: 24, d: 0.7), panel('[4] Hậu', x, y + 23.3, 0, w: 24, h: 0.7, d: 30),
+            panel('[5] Cánh', x, y - 0.7, 0, w: 24, h: 0.7, d: 30)]
+  else
+    kids = [panel('[1] Hồi trái', x, y, 0, w: 24, h: 0.7, d: 30), panel('[2] Hồi phải', x, y + 23.3, 0, w: 24, h: 0.7, d: 30),
+            panel('[3] Đáy', x, y, 0, w: 24, h: 24, d: 0.7), panel('[4] Hậu', x, y, 0, w: 0.7, h: 24, d: 30),
+            panel('[5] Cánh', x + 24, y, 0, w: 0.7, h: 24, d: 30)]
+  end
+  group(name, kids)
+end
+bep_l = group('BẾP L', [tu('BD2', 24, 0, true), tu('BD3', 48, 0, true), tu('BD4', 72, 0, true),
+                        tu('BD1', 0, -24, false), tu('TB2', 0, -48, false)])
+pj_l = C.projects(FakeModel.new([bep_l], [bep_l])).first
+f = pj_l[:overview].front
+check('bếp chữ L: tổng thể nhìn từ phía trước dãy chính', f && f.y < -0.99, f && [f.x, f.y].inspect)
+check('bếp chữ L: từng tủ vẫn đúng',
+      pj_l[:assemblies].all? { |a| %w[BD1 TB2].include?(a.name) ? a.front.x > 0.99 : a.front.y < -0.99 })
+thang = group('BẾP THẲNG', [tu('A1', 0, 0, true), tu('A2', 24, 0, true), tu('A3', 48, 0, true)])
+pj_t = C.projects(FakeModel.new([thang], [thang])).first
+old_t = HPBanVeOld::Collector.projects(FakeModel.new([thang], [thang])).first
+check('bếp thẳng: như bản cũ', pj_t[:overview].front.y < -0.99 &&
+      [pj_t[:overview].front.x, pj_t[:overview].front.y] == [old_t[:overview].front.x, old_t[:overview].front.y])
+
 puts "#{$pass} đạt, #{$fail} lỗi"
 exit($fail.zero? ? 0 : 1)

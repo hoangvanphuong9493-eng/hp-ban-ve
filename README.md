@@ -6,8 +6,13 @@ hình tách Khung / Cánh / Ngăn kéo / Bên trong kèm số chỉ dẫn, hình
 
 ## Cài đặt
 
-1. Tải `dist/hp_ban_ve_v3.8.0.rbz`.
+1. Tải `dist/hp_ban_ve_v3.8.1.rbz`.
 2. Trong SketchUp mở **Extensions › Extension Manager › Install Extension**, rồi chọn file `.rbz`.
+
+## 3.8.1 – sửa trang tổng thể bị ngược
+Bếp chữ L / chữ U: trang tổng thể bị nhìn từ phía sau (ngược) vì hướng mặt trước được tính theo tâm của
+cả group, mà tâm này nằm phía trước dãy tủ chính. Nay mỗi cánh được xét theo tâm của chính tủ chứa nó.
+Chỉ trang tổng thể thay đổi; các tờ của từng nhóm và bếp thẳng giữ nguyên như cũ.
 
 ## Có gì mới trong 3.8.0
 

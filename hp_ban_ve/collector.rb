@@ -348,11 +348,40 @@ module HPBanVe
       v.dot(n) < 0 ? n.reverse : n
     end
 
+    # Trang tổng thể: pháp tuyến tấm hướng ra xa tâm của NHÓM chứa tấm (từng tủ), không phải tâm cả group.
+    # Bếp chữ L / chữ U: tâm cả group nằm phía trước dãy tủ chính -> mọi cánh bị coi là quay vào trong
+    # -> trang tổng thể nhìn từ phía sau (ngược). Tấm nằm gần như qua tâm nhóm (nhóm chỉ toàn tấm phẳng)
+    # thì vẫn theo tâm cả group như cũ.
+    FRONT_MIN_OFF = 30.0 / 25.4
+
+    def outward_normal_in(part, c, centers)
+      cc = centers && centers[part]
+      if cc
+        n = outward_normal(part, cc)
+        return n if n && (part.world_center - cc).dot(n) > FRONT_MIN_OFF
+      end
+      outward_normal(part, c)
+    end
+
+    # { tấm => tâm khối bao của nhóm chứa tấm }; group chỉ có 1 nhóm -> nil (như cũ)
+    def group_centers(asms)
+      return nil if asms.size < 2
+      h = {}
+      asms.each do |a|
+        bb = Geom::BoundingBox.new
+        a.world_corners.each { |p| bb.add(p) }
+        cc = bb.center
+        a.parts.each { |p| h[p] = cc }
+      end
+      h
+    end
+
     # Hướng mặt trước (nằm ngang): theo cánh quay ra; không có cánh thì ngược hướng tấm hậu;
     # không có cả hai thì theo mặt trước của group. Sau đó BÁM theo hướng các tấm: chỉ được là 1 trong
     # 4 hướng vuông góc với tấm (cánh quay nhiều phía cộng lại ra hướng chéo -> trục lệch -> kích thước,
     # hình chiếu sai). Tủ đặt xoay chéo trong model vẫn ra đúng trục.
-    def compute_front(asm)
+    # centers (chỉ dùng cho trang tổng thể): { tấm => tâm của nhóm chứa tấm }
+    def compute_front(asm, centers = nil)
       bb = Geom::BoundingBox.new
       asm.world_corners.each { |p| bb.add(p) }
       c = bb.center
@@ -360,13 +389,13 @@ module HPBanVe
       doors = asm.parts.select { |p| category_of(p, asm) == :canh }
       if doors.any?
         doors.each do |p|
-          n = outward_normal(p, c)
+          n = outward_normal_in(p, c, centers)
           sum += n if n
         end
       else
         hau = asm.parts.select { |p| p.name.to_s =~ /\A\s*(tấm\s+)?hậu|\A\s*hau/i }
         hau.each do |p|
-          n = outward_normal(p, c)
+          n = outward_normal_in(p, c, centers)
           sum += n.reverse if n
         end
       end
@@ -486,7 +515,7 @@ module HPBanVe
           unless moved.empty?
             pj[:assemblies] = rest
             pj[:overview].parts = rest.flat_map(&:parts)
-            compute_front(pj[:overview])
+            compute_front(pj[:overview], group_centers(rest))
           end
           out << pj
         end
@@ -687,7 +716,7 @@ module HPBanVe
       ov.parts = asms.flat_map(&:parts)
       ov.rows = []
       asms.each { |a| compute_front(a) }
-      compute_front(ov)
+      compute_front(ov, group_centers(asms))
       sort = asms.size == 1 && asms[0].link ? ov.name : (display_name(root) || 'zzz') # như cách sắp group
       { name: ov.name, overview: ov, assemblies: asms, assemblies_all: asms.dup, sort: sort }
     end
