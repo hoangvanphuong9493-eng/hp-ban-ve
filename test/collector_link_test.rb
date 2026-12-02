@@ -280,5 +280,30 @@ old_t = HPBanVeOld::Collector.projects(FakeModel.new([thang], [thang])).first
 check('bếp thẳng: như bản cũ', pj_t[:overview].front.y < -0.99 &&
       [pj_t[:overview].front.x, pj_t[:overview].front.y] == [old_t[:overview].front.x, old_t[:overview].front.y])
 
+# 7) tờ nhóm có tấm đặt xa thân tủ (vd TỦ QA1: 1991.7 x 6522 x 2780): tâm cả nhóm rơi ra ngoài thân tủ
+#    -> mặt trước bị ngược (hình KHUNG thấy tấm Hậu). Thân tủ quay mặt ra -y, lưng (Hậu) ở y = 23.3..24;
+#    1 cánh + 1 tấm ngang rời đặt xa phía sau tủ (y = 250).
+def than_tu(x, y)
+  [panel('[88] Hồi trái', x, y, 0, w: 0.7, h: 24, d: 90), panel('[89] Hồi phải', x + 31.3, y, 0, w: 0.7, h: 24, d: 90),
+   panel('[90] Tấm nóc', x, y, 89.3, w: 32, h: 24, d: 0.7), panel('[91] Tấm đáy', x, y, 0, w: 32, h: 24, d: 0.7),
+   panel('[98] Hậu', x, y + 23.3, 0, w: 32, h: 0.3, d: 90)]
+end
+qa1 = group('TỦ QA1', than_tu(0, 0) + [panel('[217] Cánh', 0, 250, 40, w: 32, h: 0.7, d: 15),
+                                        panel('[247] Tấm ngang', 0, 250, 60, w: 70, h: 1, d: 1)])
+a_qa1 = C.projects(FakeModel.new([qa1], [qa1])).first[:assemblies].first
+old_qa1 = HPBanVeOld::Collector.projects(FakeModel.new([qa1], [qa1])).first[:assemblies].first
+check('TỦ QA1: bản cũ bị ngược (tái hiện lỗi)', old_qa1.front.y > 0.99, old_qa1.front.y)
+check('TỦ QA1: nhìn từ phía trước thân tủ', a_qa1.front.y < -0.99, a_qa1.front.y)
+# tủ liền 1 khối (không có tấm rời): y như bản cũ
+lien = group('TỦ LIỀN', than_tu(0, 0) + [panel('[5] Cánh', 0, -0.7, 0, w: 32, h: 0.7, d: 90)])
+a_l = C.projects(FakeModel.new([lien], [lien])).first[:assemblies].first
+o_l = HPBanVeOld::Collector.projects(FakeModel.new([lien], [lien])).first[:assemblies].first
+check('tủ liền khối: như bản cũ', [a_l.front.x, a_l.front.y] == [o_l.front.x, o_l.front.y] && a_l.front.y < -0.99)
+# 2 tủ rời nhau cùng quay ra -y: như bản cũ
+hai = group('TỦ ĐÔI', than_tu(0, 0) + than_tu(200, 0))
+a_h = C.projects(FakeModel.new([hai], [hai])).first[:assemblies].first
+o_h = HPBanVeOld::Collector.projects(FakeModel.new([hai], [hai])).first[:assemblies].first
+check('2 tủ rời cùng hướng: như bản cũ', [a_h.front.x, a_h.front.y] == [o_h.front.x, o_h.front.y])
+
 puts "#{$pass} đạt, #{$fail} lỗi"
 exit($fail.zero? ? 0 : 1)

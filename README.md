@@ -6,8 +6,14 @@ hình tách Khung / Cánh / Ngăn kéo / Bên trong kèm số chỉ dẫn, hình
 
 ## Cài đặt
 
-1. Tải `dist/hp_ban_ve_v3.8.1.rbz`.
+1. Tải `dist/hp_ban_ve_v3.8.2.rbz`.
 2. Trong SketchUp mở **Extensions › Extension Manager › Install Extension**, rồi chọn file `.rbz`.
+
+## 3.8.2 – sửa tờ nhóm bị ngược khi nhóm có tấm đặt xa thân tủ
+Ví dụ TỦ QA1 (1991.7 × 6522 × 2780 mm): ngoài thân tủ còn có cánh, tấm ngang, nẹp đặt cách xa vài mét.
+Tâm cả nhóm rơi ra ngoài thân tủ, nên hình bị nhìn từ phía sau (thấy tấm Hậu). Nay plugin xét thêm
+cụm tấm liền nhau lớn nhất (thân tủ chính). Chỉ khi hướng theo thân tủ **ngược hẳn** hướng cũ thì mới lật
+lại. Tủ liền một khối, nhiều tủ rời cùng hướng và bếp chữ L/thẳng giữ nguyên như trước.
 
 ## 3.8.1 – sửa trang tổng thể bị ngược
 Bếp chữ L / chữ U: trang tổng thể bị nhìn từ phía sau (ngược) vì hướng mặt trước được tính theo tâm của

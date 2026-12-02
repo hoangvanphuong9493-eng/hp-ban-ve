@@ -363,6 +363,59 @@ module HPBanVe
       outward_normal(part, c)
     end
 
+    # Hướng mặt trước theo CỤM TẤM LIỀN NHAU LỚN NHẤT của nhóm (thân tủ chính): cánh quay ra; không có
+    # cánh thì ngược hướng tấm hậu – xét theo tâm của chính cụm đó. nil = nhóm liền 1 khối, cụm chính quá
+    # nhỏ hoặc không có tấm nào đủ chắc chắn.
+    CLUSTER_TOL = 50.0 / 25.4
+
+    def main_cluster_dir(asm)
+      groups = part_clusters(asm.parts)
+      return nil if groups.size < 2
+      main = groups.max_by(&:size)
+      return nil if main.size < 3
+      bb = Geom::BoundingBox.new
+      main.each { |p| p.world_corners.each { |q| bb.add(q) } }
+      c = bb.center
+      doors = main.select { |p| category_of(p, asm) == :canh }
+      hau = main.select { |p| p.name.to_s =~ /\A\s*(tấm\s+)?hậu|\A\s*hau/i }
+      [[doors, false], [hau, true]].each do |list, rev|
+        sum = Geom::Vector3d.new(0, 0, 0)
+        list.each do |p|
+          n = outward_normal(p, c)
+          next unless n && (p.world_center - c).dot(n) > FRONT_MIN_OFF
+          sum += rev ? n.reverse : n
+        end
+        h = Geom::Vector3d.new(sum.x, sum.y, 0)
+        return h.normalize if h.length > 1e-6
+      end
+      nil
+    end
+
+    # Các cụm tấm liền nhau (khối bao chạm nhau, cách nhau <= 50 mm)
+    def part_clusters(parts)
+      boxes = parts.map do |p|
+        cs = p.world_corners
+        [cs.map(&:x).minmax, cs.map(&:y).minmax, cs.map(&:z).minmax]
+      end
+      parent = (0...parts.size).to_a
+      find = lambda do |i|
+        i = parent[i] while parent[i] != i
+        i
+      end
+      boxes.each_index do |i|
+        ((i + 1)...boxes.size).each do |j|
+          near = (0..2).all? do |k|
+            boxes[i][k][0] - CLUSTER_TOL <= boxes[j][k][1] && boxes[j][k][0] - CLUSTER_TOL <= boxes[i][k][1]
+          end
+          next unless near
+          ri = find.call(i)
+          rj = find.call(j)
+          parent[ri] = rj if ri != rj
+        end
+      end
+      parts.each_index.group_by { |i| find.call(i) }.values.map { |g| g.map { |i| parts[i] } }
+    end
+
     # { tấm => tâm khối bao của nhóm chứa tấm }; group chỉ có 1 nhóm -> nil (như cũ)
     def group_centers(asms)
       return nil if asms.size < 2
@@ -400,6 +453,12 @@ module HPBanVe
         end
       end
       h = Geom::Vector3d.new(sum.x, sum.y, 0)
+      # tờ nhóm có tấm đặt xa thân tủ: tâm cả nhóm rơi ra ngoài thân tủ -> có thể bị ngược. Hướng theo
+      # thân tủ chính NGƯỢC hẳn hướng vừa tính thì lấy hướng thân tủ (cùng hướng / vuông góc: giữ nguyên)
+      if centers.nil? && h.length > 1e-6
+        alt = main_cluster_dir(asm)
+        h = alt if alt && alt.x * h.x + alt.y * h.y < 0
+      end
       yaw = panel_yaw(asm)
       if h.length <= 1e-6
         return asm.front = nil unless yaw # không đủ dữ liệu: giữ cách cũ (trục group / trục model)
