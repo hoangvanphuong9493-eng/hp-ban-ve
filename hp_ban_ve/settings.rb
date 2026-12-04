@@ -34,6 +34,7 @@ module HPBanVe
       # Khung: hồi/hông trái-phải, nóc, đáy, hậu, chân, phào, giằng (còn lại -> chi tiết bên trong)
       'cat_khung'      => '^\s*(hồi|hoi|hông|hong|nóc|noc|tấm nóc|đáy|day|tấm đáy|hậu|hau|tấm hậu|chân|chan|lên chân|len chân|thanh chân|phào|phao|giằng|giang)',
       'overview_view'  => 'front', # front = hình chiếu đứng; iso = trục đo
+      'ov_corner_iso'  => true,    # trang tổng thể: group góc chữ L / U thì vẽ trục đo nhìn vào góc
       'label_style'    => 'name',  # name = "1 · TỦ 1"; plain = "nhóm 1"
       'open_view'      => true,    # thêm hình "đã ẩn cánh" khi có chi tiết bị che
       'speed'          => 'nhanh', # nhanh = raster độ phân giải cao, viền đậm (sắc nét nhất); dep = hybrid nét vector mảnh
@@ -255,6 +256,10 @@ module HPBanVe
       get('overview_view').to_s == 'iso' ? 'iso' : 'front'
     end
 
+    def overview_corner_iso
+      truthy(get('ov_corner_iso'))
+    end
+
     def label_style
       get('label_style').to_s == 'plain' ? 'plain' : 'name'
     end
@@ -279,6 +284,7 @@ module HPBanVe
         ['split_mode', 'Chia bản vẽ', SPLIT_LABELS],
         ['group_attr', 'Tên nhóm gắn trên tấm (dict:key, trống = không dùng)', :text],
         ['overview_view', 'Trang tổng thể: kiểu hình', OVERVIEW_LABELS],
+        ['ov_corner_iso', 'Trang tổng thể: góc chữ L / U thì vẽ trục đo nhìn vào góc', :yn],
         ['label_style', 'Trang tổng thể: ghi chú nhóm', LABEL_LABELS],
         ['number_mode', 'Đánh số chỉ dẫn', NUMBER_LABELS],
         ['bom_style', 'Kiểu bảng kê', BOM_LABELS],

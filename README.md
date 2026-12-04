@@ -6,8 +6,16 @@ hình tách Khung / Cánh / Ngăn kéo / Bên trong kèm số chỉ dẫn, hình
 
 ## Cài đặt
 
-1. Tải `dist/hp_ban_ve_v3.8.2.rbz`.
+1. Tải `dist/hp_ban_ve_v3.9.0.rbz`.
 2. Trong SketchUp mở **Extensions › Extension Manager › Install Extension**, rồi chọn file `.rbz`.
+
+## 3.9.0 – trang tổng thể bếp góc chữ L / U vẽ trục đo nhìn vào góc
+Hình chiếu đứng của bếp góc chữ L chỉ thấy được một dãy; dãy bên chỉ hiện thành một cạnh. Nay nếu group
+có tủ quay mặt vuông góc với mặt trước chung (góc chữ L / U), trang tổng thể tự vẽ **hình trục đo nhìn
+chéo vào góc**. Mắt được đặt phía trước cả hai dãy, nên thấy hết mặt cánh.
+- Tủ thẳng hàng vẫn dùng hình chiếu đứng như cũ.
+- Tấm ốp lẻ (dưới 4 tấm) quay ngang không bị tính là một dãy tủ.
+- Tắt ở **Cài đặt › Trang tổng thể: góc chữ L / U thì vẽ trục đo nhìn vào góc**.
 
 ## 3.8.2 – sửa tờ nhóm bị ngược khi nhóm có tấm đặt xa thân tủ
 Ví dụ TỦ QA1 (1991.7 × 6522 × 2780 mm): ngoài thân tủ còn có cánh, tấm ngang, nẹp đặt cách xa vài mét.

@@ -305,5 +305,31 @@ a_h = C.projects(FakeModel.new([hai], [hai])).first[:assemblies].first
 o_h = HPBanVeOld::Collector.projects(FakeModel.new([hai], [hai])).first[:assemblies].first
 check('2 tủ rời cùng hướng: như bản cũ', [a_h.front.x, a_h.front.y] == [o_h.front.x, o_h.front.y])
 
+# 8) trang tổng thể bếp góc chữ L: vẽ trục đo nhìn vào góc (thấy cả 2 dãy); bếp thẳng: hình chiếu đứng như cũ
+PE = HPBanVe::PdfExport
+#    bep_l: dãy bên ở bên TRÁI, cánh quay sang phải (+x) -> mắt đặt phía trước-bên phải -> 'iso_r'
+check('bếp chữ L (dãy bên trái) -> trục đo nhìn từ trước-phải',
+      PE.overview_view_of(C.projects(FakeModel.new([bep_l], [bep_l])).first) == 'iso_r')
+#    dãy bên ở bên PHẢI, cánh quay sang trái (-x) -> mắt phía trước-bên trái -> 'iso' (như ảnh bếp B1)
+def tu_phai(name, x, y)
+  group(name, [panel('[1] Hồi trái', x, y, 0, w: 24, h: 0.7, d: 30), panel('[2] Hồi phải', x, y + 23.3, 0, w: 24, h: 0.7, d: 30),
+               panel('[3] Đáy', x, y, 0, w: 24, h: 24, d: 0.7), panel('[4] Hậu', x + 23.3, y, 0, w: 0.7, h: 24, d: 30),
+               panel('[5] Cánh', x - 0.7, y, 0, w: 0.7, h: 24, d: 30)])
+end
+bep_l2 = group('B1', [tu('BK 1', 0, 0, true), tu('BK 2', 24, 0, true), tu('BK 3', 48, 0, true),
+                      tu_phai('BT 1', 72, -24), tu_phai('BT 2', 72, -48)])
+check('bếp chữ L (dãy bên phải) -> trục đo nhìn từ trước-trái',
+      PE.overview_view_of(C.projects(FakeModel.new([bep_l2], [bep_l2])).first) == 'iso')
+check('bếp thẳng -> hình chiếu đứng như cũ',
+      PE.overview_view_of(C.projects(FakeModel.new([thang], [thang])).first) == 'front')
+HPBanVe::Settings.set('ov_corner_iso', false)
+check('tắt tùy chọn -> hình chiếu đứng như cũ',
+      PE.overview_view_of(C.projects(FakeModel.new([bep_l2], [bep_l2])).first) == 'front')
+HPBanVe::Settings.set('ov_corner_iso', true)
+HPBanVe::Settings.set('overview_view', 'iso')
+check('chọn trục đo trong Cài đặt -> trục đo như cũ',
+      PE.overview_view_of(C.projects(FakeModel.new([thang], [thang])).first) == 'iso')
+HPBanVe::Settings.set('overview_view', 'front')
+
 puts "#{$pass} đạt, #{$fail} lỗi"
 exit($fail.zero? ? 0 : 1)

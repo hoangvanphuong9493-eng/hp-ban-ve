@@ -84,6 +84,34 @@ module HPBanVe
       pj[:assemblies].size >= 2
     end
 
+    # Kiểu hình trang tổng thể: theo Cài đặt. Riêng group dạng góc chữ L / chữ U (có tủ quay mặt vuông góc
+    # với mặt trước chung) thì vẽ trục đo nhìn chéo vào góc -> thấy hết các dãy tủ (hình chiếu đứng chỉ
+    # thấy cạnh của dãy bên). Tủ thẳng hàng: hình chiếu đứng như cũ. Nhớ theo từng group.
+    def overview_view_of(pj)
+      pj[:ov_view] ||= begin
+        v = Settings.overview_view
+        v == 'front' && Settings.overview_corner_iso ? (corner_view(pj) || 'front') : v
+      end
+    end
+
+    # 'iso' (mắt phía trước-trái) / 'iso_r' (trước-phải): đặt mắt phía trước cả 2 dãy; nil = không phải góc
+    def corner_view(pj)
+      x, y, = ViewTools.axes(pj[:overview])
+      f = y.reverse
+      side = 0.0
+      n = 0
+      pj[:assemblies].each do |a|
+        next unless a.front && a.parts.size >= 4 # tủ thật, không phải 1 tấm ốp lẻ
+        next unless a.front.dot(f).abs < 0.5 && a.front.dot(x).abs > 0.5
+        side += a.front.dot(x)
+        n += 1
+      end
+      return nil if n.zero?
+      side > 0 ? 'iso_r' : 'iso'
+    rescue StandardError
+      nil
+    end
+
     # Các thực thể cấp ngoài cùng của 1 dự án (nhóm gộp từ nhiều tấm rời có nhiều cái)
     def top_roots(pj)
       (pj[:tops] || [pj[:overview].path.first]).uniq
@@ -170,7 +198,7 @@ module HPBanVe
         ViewTools.set_xray(model, Settings.xray)
         hidden = ViewTools.isolate(model, ov)
         begin
-          dir, up = ViewTools.direction(ov, Settings.overview_view)
+          dir, up = ViewTools.direction(ov, overview_view_of(pj))
           d = dir.normalize
           targets = begin
             overview_targets(model, pj, d)
@@ -1397,7 +1425,7 @@ module HPBanVe
       cap = pj[:ov_cap]
       return false unless cap || vp.respond_to?(:model_to_paper_point)
       ov = pj[:overview]
-      dir, = ViewTools.direction(ov, Settings.overview_view)
+      dir, = ViewTools.direction(ov, overview_view_of(pj))
       d = dir.normalize
       x, y, w, h = slot.map { |v| mm(v) }
       texts = pj[:assemblies].each_with_index.map { |a, i| label_text(i + 1, a) }
@@ -1564,7 +1592,7 @@ module HPBanVe
     # sheet_nos: số tờ của từng nhóm (theo thứ tự nhóm)
     def draw_overview(doc, layer, page, model, skp, pj, pg, total, sheet_nos)
       ov = pj[:overview]
-      vlabel = Settings.overview_view == 'iso' ? 'HÌNH TRỤC ĐO TỔNG THỂ' : 'HÌNH CHIẾU ĐỨNG TỔNG THỂ'
+      vlabel = overview_view_of(pj) == 'front' ? 'HÌNH CHIẾU ĐỨNG TỔNG THỂ' : 'HÌNH TRỤC ĐO TỔNG THỂ'
       vp = place_view(doc, layer, page, skp, { scene: overview_scene(ov), slot: OV_SLOT, cap: pj[:ov_cap] })
       text(doc, layer, page, "#{vlabel} – #{ov.name}", OV_SLOT[0] + 2.0, OV_SLOT[1] + 1.5, 8.5, nil, true)
       ok = group_labels(doc, layer, page, vp, pj, OV_SLOT)
