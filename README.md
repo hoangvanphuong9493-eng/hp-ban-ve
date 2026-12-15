@@ -6,8 +6,13 @@ hình tách Khung / Cánh / Ngăn kéo / Bên trong kèm số chỉ dẫn, hình
 
 ## Cài đặt
 
-1. Tải `dist/hp_ban_ve_v3.9.0.rbz`.
+1. Tải `dist/hp_ban_ve_v3.9.1.rbz`.
 2. Trong SketchUp mở **Extensions › Extension Manager › Install Extension**, rồi chọn file `.rbz`.
+
+## 3.9.1 – sửa lỗi trang tổng thể "Không dựng được tờ này"
+Khi nhãn tên nhóm nằm đè đúng lên điểm nó trỏ tới, đường dẫn dài 0 mm. LayOut báo lỗi
+`The length between start point and end point must be non-zero`, và cả trang tổng thể bị hỏng.
+Nay đường dài gần 0 (dưới 0,05 mm, không nhìn thấy) được bỏ qua; chấm, ô nhãn và chữ vẫn vẽ.
 
 ## 3.9.0 – trang tổng thể bếp góc chữ L / U vẽ trục đo nhìn vào góc
 Hình chiếu đứng của bếp góc chữ L chỉ thấy được một dãy; dãy bên chỉ hiện thành một cạnh. Nay nếu group

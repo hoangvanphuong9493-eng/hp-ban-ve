@@ -1186,8 +1186,10 @@ module HPBanVe
       r
     end
 
-    # tọa độ inch
+    # tọa độ inch. Đường dài ~0 (vd nhãn tên nhóm nằm đè đúng lên điểm nó trỏ) -> bỏ qua: LayOut báo lỗi
+    # "length ... must be non-zero" làm hỏng cả trang; đường ngắn hơn 0,05 mm vốn không nhìn thấy.
     def line(doc, layer, page, x1, y1, x2, y2, col = nil, width_mm = nil)
+      return nil if Math.hypot(x2 - x1, y2 - y1) < 0.002
       l = Layout::Path.new(Geom::Point2d.new(x1, y1), Geom::Point2d.new(x2, y2))
       doc.add_entity(l, layer, page)
       if col || width_mm

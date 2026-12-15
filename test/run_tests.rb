@@ -225,5 +225,37 @@ HPBanVe::Prof.report
 txt = HPBanVe::Log.lines.join("\n")
 check('báo cáo có write_image', txt.include?('write_image') && txt.include?('3 triệu điểm ảnh'))
 
+# 10) đường dài 0 (nhãn tên nhóm đè đúng lên điểm nó trỏ, trang tổng thể): không được làm hỏng cả trang
+module Geom
+  class Point2d
+    attr_reader :x, :y
+    def initialize(x, y); @x, @y = x.to_f, y.to_f; end
+  end
+end
+module Layout
+  class Path
+    def initialize(a, b)
+      raise ArgumentError, 'The length between start point and end point must be non-zero' if a.x == b.x && a.y == b.y
+    end
+    def style; Object.new.tap { |o| def o.method_missing(*); end; def o.respond_to_missing?(*); true; end }; end
+    def style=(_s); end
+  end
+end
+class FakeDoc
+  attr_reader :added
+  def initialize; @added = []; end
+  def add_entity(e, *_); @added << e; end
+end
+doc = FakeDoc.new
+ok = begin
+  New::PdfExport.line(doc, nil, nil, 1.5, 2.5, 1.5, 2.5, nil, 0.3)
+  true
+rescue ArgumentError
+  false
+end
+check('đường dài 0: bỏ qua, không báo lỗi', ok && doc.added.empty?)
+New::PdfExport.line(doc, nil, nil, 1.0, 1.0, 2.0, 1.5, nil, 0.3)
+check('đường bình thường vẫn vẽ', doc.added.size == 1)
+
 puts "#{$pass} đạt, #{$fail} lỗi"
 exit($fail.zero? ? 0 : 1)
